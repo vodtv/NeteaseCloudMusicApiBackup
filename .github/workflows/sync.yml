@@ -1,44 +1,78 @@
 name: SYNC
 
 on:
-  workflow_dispatch: # 手动一键同步
+  workflow_dispatch:
   schedule:
-    - cron: "0 3 * * *" # 每日凌晨3点自动拉取上游
-  push:
-    branches: [main]
+    - cron: "0 3 * * *"
 
 jobs:
-  sync-upstream:
+  sync-npm:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+
     steps:
-      - name: Checkout
+      - name: Checkout repo
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
 
       - name: Git config
         run: |
           git config --global user.name "sync-bot"
           git config --global user.email "sync-bot@users.noreply.github.com"
 
-      - name: Add & fetch upstream
+      - name: Get npm latest version
+        id: npmver
         run: |
-          git remote add upstream https://gitlab.com/Binaryify/NeteaseCloudMusicApi.git || true
-          git fetch upstream
-
-      - name: Merge upstream
-        id: merge-step
-        run: |
-          git merge upstream/master --no-commit || true
-          if git diff --quiet; then
-            echo "updated=false" >> $GITHUB_OUTPUT
+          LATEST=$(npm view NeteaseCloudMusicApi version)
+          echo "latest=$LATEST" >> $GITHUB_OUTPUT
+          # 读取本地记录的版本，如果文件不存在就 0.0.0
+          if [ -f .lastver ]; then
+            LOCAL=$(cat .lastver)
           else
-            echo "updated=true" >> $GITHUB_OUTPUT
-            git commit -m "SYNC: update NeteaseCloudMusicApi $(date +'%Y-%m-%d %H:%M')"
+            LOCAL="0.0.0"
+          fi
+          echo "local=$LOCAL" >> $GITHUB_OUTPUT
+          if [ "$LATEST" != "$LOCAL" ]; then
+            echo "need_update=true" >> $GITHUB_OUTPUT
+          else
+            echo "need update=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Push if there are updates
-        if: steps.merge-step.outputs.updated == 'true'
-        run: git push origin main
+      - name: Download & unpack npm package
+        if: steps.npmver.outputs.need-update == 'true'
+        run: |
+          # 下载 tarball
+          npm pack NeteaseCloudMusicApi
+          # 解压到临时目录
+          mkdir -p /tmp/ncm
+          tar -xf NeteaseCloudMusicApi-*.tgz -C /tmp/ncm
+          # 覆盖当前仓库（package 里面是 package/ 文件夹！！重点）
+          rm -rf ./*
+          cp -r /tmp/ncm/package/* ./
+          # 写入新版本标记
+          echo ${{ steps.npmver.outputs.latest }} > .lastver
+
+      - name: Git check change
+        if: steps.npmver.outputs.need-update == 'true'
+        id: gitdiff
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Commit and push
+        if: steps.gitdiff.outputs.changed == 'true'
+        run: |
+          git add .
+          git commit -m "SYNC: NeteaseCloudMusicApi -> v${{ steps.npmver.outputs.latest }}"
+          git push origin main
