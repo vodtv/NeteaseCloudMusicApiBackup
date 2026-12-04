@@ -1,5 +1,7 @@
 var url = require('url')
+var crypto = require('crypto')
 var MemoryCache = require('./memory-cache')
+const logger = require('./logger.js')
 
 var t = {
   ms: 1,
@@ -349,7 +351,7 @@ function ApiCache() {
           try {
             redis.del(key)
           } catch (err) {
-            console.log('[apicache] error in redis.del("' + key + '")')
+            logger.info('[apicache] error in redis.del("' + key + '")')
           }
         }
         index.all = index.all.filter(doesntMatch(key))
@@ -373,7 +375,7 @@ function ApiCache() {
         try {
           redis.del(target)
         } catch (err) {
-          console.log('[apicache] error in redis.del("' + target + '")')
+          logger.info('[apicache] error in redis.del("' + target + '")')
         }
       }
 
@@ -404,7 +406,7 @@ function ApiCache() {
           try {
             redis.del(key)
           } catch (err) {
-            console.log('[apicache] error in redis.del("' + key + '")')
+            logger.info('[apicache] error in redis.del("' + key + '")')
           }
         })
       }
@@ -668,10 +670,28 @@ function ApiCache() {
       req.apicacheTimer = new Date()
 
       // In Express 4.x the url is ambigious based on where a router is mounted.  originalUrl will give the full Url
+      // 上传请求不缓存
+      if (req.files && Object.keys(req.files).length > 0) return bypass()
+
       var key =
+        req.method +
+        ' ' +
         req.hostname +
         (req.originalUrl || req.url) +
         JSON.stringify(req.cookies)
+      // 请求体里的参数(含 cookie)也要参与区分, 否则不同用户/参数的 POST 会互相命中
+      if (
+        req.body &&
+        typeof req.body === 'object' &&
+        Object.keys(req.body).length > 0
+      ) {
+        key +=
+          '$$body=' +
+          crypto
+            .createHash('sha1')
+            .update(JSON.stringify(req.body))
+            .digest('hex')
+      }
       // Remove querystring from key if jsonp option is enabled
       if (opt.jsonp) {
         key = url.parse(key).pathname

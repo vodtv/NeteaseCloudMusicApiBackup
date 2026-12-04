@@ -22,7 +22,7 @@
 
 ## 环境要求
 
-需要 NodeJS 14+ 环境
+需要 NodeJS 20+ 环境
 
 ## 安装
 
@@ -70,6 +70,45 @@ npx NeteaseCloudMusicApi@latest
 
 使用此命令，可直接启动服务，无需下载或者 clone 项目
 
+## Docker 容器运行
+
+> 注意: 在 docker 中运行的时候, 由于使用了 request 来发请求, 所以会检查几个 proxy 相关的环境变量(如下所列), 这些环境变量 会影响到 request 的代理, 详情请参考[request 的文档](https://github.com/request/request#proxies), 如果这些环境变量 指向的代理不可用, 那么就会造成错误, 所以在使用 docker 的时候一定要注意这些环境变量. 不过, 要是你在 query 中加上了 proxy 参数, 那么环境变量会被覆盖, 就会用你通过 proxy 参数提供的代理了.
+
+request 相关的环境变量
+
+1. http_proxy
+2. https_proxy
+3. HTTP_PROXY
+4. HTTPS_PROXY
+5. no_proxy
+6. NO_PROXY
+
+```shell
+docker pull binaryify/netease_cloud_music_api
+
+docker run -d -p 3000:3000 --name netease_cloud_music_api    binaryify/netease_cloud_music_api
+
+
+// 或者
+docker run -d -p 3000:3000 binaryify/netease_cloud_music_api
+
+// 去掉或者设置相关的环境变量
+
+docker run -d -p 3000:3000 --name netease_cloud_music_api -e http_proxy= -e https_proxy= -e no_proxy= -e HTTP_PROXY= -e HTTPS_PROXY= -e NO_PROXY= binaryify/netease_cloud_music_api
+
+// 或者
+docker run -d -p 3000:3000 -e http_proxy= -e https_proxy= -e no_proxy= -e HTTP_PROXY= -e HTTPS_PROXY= -e NO_PROXY= binaryify/netease_cloud_music_api
+```
+
+> 以下是自行 build docker 镜像方式
+
+```
+$ git clone https://gitlab.com/Binaryify/neteasecloudmusicapi.git && cd NeteaseCloudMusicApi
+
+$ sudo docker build . -t netease-music-api
+
+$ sudo docker run -d -p 3000:3000 netease-music-api
+
 ## Vercel 部署
 
 v4.0.8 加入了 Vercel 配置文件,可以直接在 Vercel 下部署了,不需要自己的服务器
@@ -99,7 +138,7 @@ v4.0.8 加入了 Vercel 配置文件,可以直接在 Vercel 下部署了,不需�
 ```
 #!/bin/bash
 export PORT=9000
-/var/lang/node16/bin/node app.js
+/var/lang/node20/bin/node app.js
 ```
 
 7. 点击`完成`,等待部署完成,点击`资源列表`的 `API网关` 里的 `URL`,正常情况会打开文档地址,点击文档`例子`可查看接口调用效果
@@ -141,6 +180,12 @@ banner({ type: 0 }).then((res) => {
 ## 使用文档
 
 [文档地址](https://docs-neteasecloudmusicapi.vercel.app)
+
+## 调试工具
+
+- `eapi` 请求参数或返回内容可在 `/eapi_decrypt.html` 里解析
+- 请求参数模式下, 解密结果可直接带到 `/api.html` 继续调试
+- 需要返回值加密时, 可传 `e_r=1`, `weapi` 和 `eapi` 都支持
 
 ## 功能特性
 
@@ -281,7 +326,7 @@ banner({ type: 0 }).then((res) => {
 135. 电台 - 节目榜
 136. 电台 - 新晋电台榜/热门电台榜
 137. 类别热门电台
-138. 云村热评
+138. 云村热评(官方下架,暂不能用)
 139. 电台 24 小时节目榜
 140. 电台 24 小时主播榜
 141. 电台最热主播榜
@@ -302,8 +347,8 @@ banner({ type: 0 }).then((res) => {
 156. 国家编码列表
 157. 首页-发现
 158. 首页-发现-圆形图标入口列表
-159. 数字专辑-全部新碟
-160. 数字专辑-热门新碟
+159. 全部新碟
+160. 数字专辑-新碟上架
 161. 数字专辑&数字单曲-榜单
 162. 数字专辑-语种风格馆
 163. 数字专辑详情
@@ -369,10 +414,10 @@ banner({ type: 0 }).then((res) => {
 223. 领取云豆
 224. 获取 VIP 信息
 225. 音乐人签到
-226. 发送文本动态
-227. 获取客户端歌曲下载 url
-228. 获取歌单所有歌曲
-229. 乐签信息
+226. 获取客户端歌曲下载 url
+227. 获取歌单所有歌曲
+228. 乐签信息
+229. 获取歌手视频
 230. 最近播放-歌曲
 231. 最近播放-视频
 232. 最近播放-声音
@@ -403,12 +448,12 @@ banner({ type: 0 }).then((res) => {
 257. 验证接口-二维码生成
 258. 验证接口-二维码检测
 259. 听歌识曲
-260. 根据 nickname 获取 userid 接口
+260. 根据nickname获取userid接口
 261. 播客声音列表
 262. 专辑简要百科信息
 263. 歌曲简要百科信息
 264. 歌手简要百科信息
-265. mv 简要百科信息
+265. mv简要百科信息
 266. 搜索歌手
 267. 用户贡献内容
 268. 用户贡献条目、积分、云贝数量
@@ -453,6 +498,54 @@ banner({ type: 0 }).then((res) => {
 307. 歌词摘录 - 我的歌词本
 308. 歌词摘录 - 添加/修改摘录歌词
 309. 歌词摘录 - 删除摘录歌词
+310. 广播电台 - 分类/地区信息
+311. 广播电台 - 我的收藏
+312. 广播电台 - 电台信息
+313. 广播电台 - 全部电台
+314. 广播电台 - 收藏/取消收藏电台
+315. 用户的创建歌单列表
+316. 用户的收藏歌单列表
+317. DIFM电台 - 分类
+318. DIFM电台 - 收藏列表
+319. DIFM电台 - 收藏频道
+320. DIFM电台 - 取消收藏频道
+321. DIFM电台 - 播放列表
+322. 助眠解压 - 特定时间场景下的推荐资源
+323. 助眠解压 - 标签列表
+324. 助眠解压 - 获取标签下资源列表
+325. 助眠解压 - 查看同类推荐
+326. 助眠解压 - 收藏
+327. 助眠解压 - 收藏列表
+328. 跑步漫游
+329. 歌曲创作者信息
+330. 获取用户详情
+331. 更新用户信息
+332. 更新歌单
+333. 歌手分类列表
+334. 收藏/取消收藏歌手
+335. 获取音乐 url
+336. 获取音乐 url - 新版
+337. 搜索多重匹配
+338. 对歌单添加或删除歌曲
+339. 获取逐字歌词
+340. 资源点赞( MV,电台,视频)
+341. 每日推荐歌曲-不感兴趣
+342. mv 地址
+343. 排行榜详情
+344. 电台 - 付费精品
+345. 电台 - 付费精选
+346. 发送私信(带专辑)
+347. 云贝
+348. 一起听相关
+349. 获取 VIP 信息(app端)
+350. 公开隐私歌单
+351. 云村星评馆 - 简要评论
+352. 私人 DJ
+353. 播客列表
+354. 播客声音详情
+355. 多级行政区划数据
+356. 指定维度音乐排行榜详情
+357. 指定维度音乐排行榜列表
 
 ## 单元测试
 
