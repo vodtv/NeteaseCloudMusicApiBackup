@@ -1,0 +1,44 @@
+name: SYNC
+
+on:
+  workflow_dispatch: # 手动一键同步
+  schedule:
+    - cron: "0 3 * * *" # 每日凌晨3点自动拉取上游
+  push:
+    branches: [main]
+
+jobs:
+  sync-upstream:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Git config
+        run: |
+          git config --global user.name "sync-bot"
+          git config --global user.email "sync-bot@users.noreply.github.com"
+
+      - name: Add & fetch upstream
+        run: |
+          git remote add upstream https://gitlab.com/Binaryify/NeteaseCloudMusicApi.git || true
+          git fetch upstream
+
+      - name: Merge upstream
+        id: merge-step
+        run: |
+          git merge upstream/master --no-commit || true
+          if git diff --quiet; then
+            echo "updated=false" >> $GITHUB_OUTPUT
+          else
+            echo "updated=true" >> $GITHUB_OUTPUT
+            git commit -m "SYNC: update NeteaseCloudMusicApi $(date +'%Y-%m-%d %H:%M')"
+          fi
+
+      - name: Push if there are updates
+        if: steps.merge-step.outputs.updated == 'true'
+        run: git push origin main
