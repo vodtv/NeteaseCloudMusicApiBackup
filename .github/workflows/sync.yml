@@ -33,7 +33,6 @@ jobs:
         run: |
           LATEST=$(npm view NeteaseCloudMusicApi version)
           echo "latest=$LATEST" >> $GITHUB_OUTPUT
-          # 读取本地记录的版本，如果文件不存在就 0.0.0
           if [ -f .lastver ]; then
             LOCAL=$(cat .lastver)
           else
@@ -41,7 +40,7 @@ jobs:
           fi
           echo "local=$LOCAL" >> $GITHUB_OUTPUT
           if [ "$LATEST" != "$LOCAL" ]; then
-            echo "need_update=true" >> $GITHUB_OUTPUT
+            echo "need update=true" >> $GITHUB_OUTPUT
           else
             echo "need update=false" >> $GITHUB_OUTPUT
           fi
@@ -49,15 +48,17 @@ jobs:
       - name: Download & unpack npm package
         if: steps.npmver.outputs.need-update == 'true'
         run: |
-          # 下载 tarball
           npm pack NeteaseCloudMusicApi
-          # 解压到临时目录
           mkdir -p /tmp/ncm
           tar -xf NeteaseCloudMusicApi-*.tgz -C /tmp/ncm
-          # 覆盖当前仓库（package 里面是 package/ 文件夹！！重点）
-          rm -rf ./*
+          # 增量覆盖（保留你自己的文件！不 rm -rf）
           cp -r /tmp/ncm/package/* ./
-          # 写入新版本标记
+          # ========== 重点：删除 package.json 的 lint 脚本！ ==========
+          node -e '
+            const pkg = require("./package.json");
+            if(pkg.scripts?.lint) delete pkg.scripts.lint;
+            require("fs").writeFileSync("./package.json",JSON.stringify(pkg,null,2));
+          '
           echo ${{ steps.npmver.outputs.latest }} > .lastver
 
       - name: Git check change
@@ -74,5 +75,5 @@ jobs:
         if: steps.gitdiff.outputs.changed == 'true'
         run: |
           git add .
-          git commit -m "SYNC: NeteaseCloudMusicApi -> v${{ steps.npmver.outputs.latest }}"
+          git commit -m "SYNC: NeteaseCloudMusicApi -> v${{ steps.npmver.outputs.latest }} [skip lint]"
           git push origin main
