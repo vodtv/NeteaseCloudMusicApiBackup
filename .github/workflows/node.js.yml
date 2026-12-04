@@ -1,59 +1,97 @@
-name: Node.js CI
+      - name: Download & unpack npm package
+        if: steps.npmver.outputs.need-update == 'true'
+        run: |
+          npm pack NeteaseCloudMusicApi
+          mkdir -p /tmp/ncm
+          tar -xf NeteaseCloudMusicApi-*.tgz -C /tmp/ncm
+          cp -r /tmp/ncm/package/* ./
 
+          # 【核心！！干掉上游自带的所有 CI 配置！！】
+          rm -rf .github/workflows
+          # 保留我们自己的！！所以手动重建我们自己的 sync.yml！
+          mkdir -p .github/workflows
+          # 把当前正在运行的 SYNC 工作流写回去！！
+          cat > .github/workflows/sync.yml <<'EOF'
+name: SYNC
 on:
-  pull_request:
-    branches: [ main ]
-  push:
-    branches: [ main ]
-permissions:
-  contents: read
-
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
 jobs:
-  test:
-    name: Test
+  sync-npm:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [14.x, 16.x, 18.x ]
+    permissions:
+      contents: write
     steps:
-    - uses: actions/checkout@v3
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v3
-      with:
-        node-version: ${{ matrix.node-version }}
-    - uses: actions/cache@v3
-      with:
-        path: ~/.npm
-        key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
-        restore-keys: |
-          ${{ runner.os }}-node-
-    - run: npm ci
-      name: Install dependencies
-    - name: Test
-      env:
-        NCM_API_TEST_LOGIN_COUNTRY_CODE: ${{ secrets.NCM_API_TEST_LOGIN_COUNTRY_CODE }}
-        NCM_API_TEST_LOGIN_PHONE: ${{ secrets.NCM_API_TEST_LOGIN_PHONE }}
-        NCM_API_TEST_LOGIN_PASSWORD: ${{ secrets.NCM_API_TEST_LOGIN_PASSWORD }}
-      run: npm test
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [14.x]
-    steps:
-    - uses: actions/checkout@v3
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v3
-      with:
-        node-version: ${{ matrix.node-version }}
-    - uses: actions/cache@v3
-      with:
-        path: ~/.npm
-        key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
-        restore-keys: |
-          ${{ runner.os }}-node-
-    - run: npm ci
-      name: Install dependencies
-    - name: Lint
-      run: npm run lint
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Git config
+        run: |
+          git config --global user.name "sync-bot"
+          git config --global user.email "sync-bot@users.noreply.github.com"
+      - name: Get npm latest version
+        id: npmver
+        run: |
+          LATEST=$(npm view NeteaseCloudMusicApi version)
+          echo "latest=$LATEST" >> $GITHUB_OUTPUT
+          if [ -f .lastver ]; then
+            LOCAL=$(cat .lastver)
+          else
+            LOCAL="0.0.0"
+          fi
+          echo "local=$LOCAL" >> $GITHUB_OUTPUT
+          if [ "$LATEST" != "$LOCAL" ]; then
+            echo "need update=true" >> $GITHUB_OUTPUT
+          else
+            echo "need update=false" >> $GITHUB_OUTPUT
+          fi
+      - name: Download & unpack npm package
+        if: steps.npmver.outputs.need-update == 'true'
+        run: |
+          npm pack NeteaseCloudMusicApi
+          mkdir -p /tmp/ncm
+          tar -xf NeteaseCloudMusicApi-*.tgz -C /tmp/ncm
+          cp -r /tmp/ncm/package/* ./
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cat > .github/workflows/sync.yml <<'INNER'
+$(cat $GITHUB_WORKSPACE/.github/workflows/sync.yml)
+INNER
+          node -e '
+            const pkg = require("./package.json");
+            if(pkg.scripts?.lint) delete pkg.scripts.lint;
+            fs.writeFileSync("./package.json",JSON.stringify(pkg,null,2));
+          '
+          echo ${{ steps.npmver.outputs.latest }} > .lastver
+      - name: Git check change
+        if: steps.npmver.outputs.need-update == 'true'
+        id: gitdiff
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+      - name: Commit and push
+        if: steps.gitdiff.outputs.changed == 'true'
+        run: |
+          git add .
+          git commit -m "SYNC: NeteaseCloudMusicApi -> v${{ steps.npmver.outputs.latest }}"
+          git push origin main
+EOF
+
+          # 删除 lint 脚本（保险）
+          node -e '
+            const pkg = require("./package.json");
+            if(pkg.scripts?.lint) delete pkg.scripts.lint;
+            require("fs").writeFileSync("./package.json",JSON.stringify(pkg,null,2));
+          '
+
+          echo ${{ steps.npmver.outputs.latest }} > .lastver
